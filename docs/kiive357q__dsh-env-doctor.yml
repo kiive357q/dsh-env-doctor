@@ -1,0 +1,6 @@
+url: https://github.com/kiive357q/dsh-env-doctor
+name: kiive357q/dsh-env-doctor
+category: tools
+description:
+  en: Cross-platform workspace runtime, manifest, localhost dev-port, and zero-echo secret-hygiene auditor for DeepSeek Harness.
+  zh: 跨平台工作区工具链、项目清单、本机开发端口与脱敏密钥体检插件，支持一键导出 Markdown 报告与 /env-doctor 命令。
