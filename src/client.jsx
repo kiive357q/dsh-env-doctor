@@ -101,9 +101,15 @@ function DoctorPanel({ onClose }) {
             </div>
           </div>
           <div className="ed-card">
-            <small>PROJECT MANIFESTS</small>
+            <small>PROJECT MANIFESTS & .ENV DRIFT</small>
             <div>{report.workspace.manifests.map((m) => m.file).join(', ') || 'None detected'}</div>
             {(report.workspace.hygieneWarnings || []).map((w, i) => <div key={i} className="ed-warn">⚠ {w}</div>)}
+            {report.envDrift?.missingInEnv?.length > 0 && (
+              <div className="ed-warn">⚠ Missing in .env (from {report.envDrift.exampleFile}): {report.envDrift.missingInEnv.join(', ')}</div>
+            )}
+            {report.envDrift?.undocumentedInExample?.length > 0 && (
+              <div className="ed-muted">Undocumented .env keys: {report.envDrift.undocumentedInExample.join(', ')}</div>
+            )}
           </div>
         </div>
       )}

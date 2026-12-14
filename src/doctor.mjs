@@ -34,8 +34,42 @@ const SECRET_RULES = Object.freeze([
   { id: 'github_token', severity: 'high', pattern: /\bgh[pousr]_[A-Za-z0-9]{25,}\b/ },
   { id: 'aws_access_key', severity: 'high', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { id: 'pem_private_key', severity: 'high', pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
+  { id: 'platform_token', severity: 'high', pattern: /(?:\bxox[baprs]-[A-Za-z0-9-]{20,}\b|\bhf_[A-Za-z0-9]{24,}\b|\bAIza[0-9A-Za-z_-]{35}\b)/ },
   { id: 'db_url_password', severity: 'medium', pattern: /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:[^@\s/]{6,}@[^\s/]+/i },
 ]);
+
+export function parseEnvKeys(text) {
+  const keys = new Set();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line);
+    if (m) keys.add(m[1]);
+  }
+  return [...keys].sort();
+}
+
+export async function auditEnvDrift(cwd) {
+  const root = resolve(String(cwd || process.cwd()));
+  const envPath = join(root, '.env');
+  const exampleCandidates = ['.env.example', '.env.sample', '.env.template'];
+  const exampleFile = exampleCandidates.find((f) => existsSync(join(root, f))) || null;
+  const hasEnv = existsSync(envPath);
+  if (!hasEnv && !exampleFile) {
+    return { present: false, envFile: null, exampleFile: null, missingInEnv: [], undocumentedInExample: [] };
+  }
+  const envKeys = hasEnv ? parseEnvKeys(await readFile(envPath, 'utf8')) : [];
+  const exKeys = exampleFile ? parseEnvKeys(await readFile(join(root, exampleFile), 'utf8')) : [];
+  const envSet = new Set(envKeys);
+  const exSet = new Set(exKeys);
+  return {
+    present: true,
+    envFile: hasEnv ? '.env' : null,
+    exampleFile,
+    envKeyCount: envKeys.length,
+    exampleKeyCount: exKeys.length,
+    missingInEnv: exKeys.filter((k) => !envSet.has(k)),
+    undocumentedInExample: hasEnv && exampleFile ? envKeys.filter((k) => !exSet.has(k)) : [],
+  };
+}
 
 async function probeBinary(cmd, args = ['--version']) {
   try {
@@ -212,11 +246,12 @@ export function formatDoctorMarkdown(report) {
 }
 
 export async function generateDoctorReport(cwd) {
-  const [toolchains, workspace, openPorts, secrets] = await Promise.all([
+  const [toolchains, workspace, openPorts, secrets, envDrift] = await Promise.all([
     probeToolchains(),
     inspectManifests(cwd),
     scanDevPorts(),
     scanWorkspaceSecrets(cwd),
+    auditEnvDrift(cwd),
   ]);
   const report = {
     ok: true,
@@ -231,6 +266,7 @@ export async function generateDoctorReport(cwd) {
     },
     toolchains,
     workspace,
+    envDrift,
     openPorts,
     secrets,
   };

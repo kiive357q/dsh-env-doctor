@@ -1,4 +1,4 @@
-import { generateDoctorReport, scanWorkspaceSecrets } from './doctor.mjs';
+import { auditEnvDrift, generateDoctorReport, probePort, scanWorkspaceSecrets } from './doctor.mjs';
 
 export const name = 'env-doctor';
 export const inject = ['webServer'];
@@ -31,6 +31,16 @@ export async function apply(ctx) {
         }
         if (req.method === 'GET' && sub === '/secrets') {
           sendJson(res, 200, { ok: true, ...(await scanWorkspaceSecrets(target)) });
+          return;
+        }
+        if (req.method === 'GET' && sub === '/env-drift') {
+          sendJson(res, 200, { ok: true, ...(await auditEnvDrift(target)) });
+          return;
+        }
+        if (req.method === 'GET' && sub === '/ports') {
+          const rawPorts = String(url.searchParams.get('ports') || '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 65535).slice(0, 20);
+          const results = await Promise.all(rawPorts.map(async (port) => ({ port, open: await probePort(port) })));
+          sendJson(res, 200, { ok: true, results });
           return;
         }
         sendJson(res, 404, { ok: false, error: `Unknown endpoint: ${sub}` });
@@ -77,5 +87,17 @@ export async function apply(ctx) {
         }
       },
     }), 'env-doctor: /scan-secrets');
+
+    cmdCtx.effect(() => commands.register({
+      name: 'check-port',
+      description: 'Check if one or more localhost TCP ports are listening: /check-port 3000 4000 (zero tokens)',
+      input: '<port> [port2 ...]',
+      handler: async (inv) => {
+        const ports = String(inv?.rawInput ?? '').trim().split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 65535).slice(0, 12);
+        if (!ports.length) return { kind: 'error', text: 'Usage: /check-port <port> [port2 ...]' };
+        const rows = await Promise.all(ports.map(async (p) => `• 127.0.0.1:${p} — ${(await probePort(p)) ? 'LISTENING' : 'closed'}`));
+        return { kind: 'success', text: rows.join('\n') };
+      },
+    }), 'env-doctor: /check-port');
   });
 }

@@ -1,7 +1,7 @@
 {
   "name": "dsh-env-doctor",
-  "version": "0.1.0",
-  "description": "Cross-platform workspace runtime, manifest, localhost dev-port, and secret-hygiene auditor for DeepSeek Harness (right-sidebar diagnostics, Markdown export, /env-doctor & /scan-secrets).",
+  "version": "0.2.0",
+  "description": "Cross-platform workspace runtime, manifest, .env drift, localhost dev-port, and secret-hygiene auditor for DeepSeek Harness (/env-doctor, /scan-secrets, /check-port).",
   "type": "module",
   "main": "lib/index.js",
   "exports": {

@@ -3,17 +3,23 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { generateDoctorReport, inspectManifests, probePort, scanWorkspaceSecrets } from '../src/doctor.mjs';
+import { auditEnvDrift, generateDoctorReport, inspectManifests, probePort, scanWorkspaceSecrets } from '../src/doctor.mjs';
 import { apply } from '../src/index.mjs';
 
-test('doctor inspects manifests, flags hygiene warnings, detects secrets without echoing raw values, and probes live ports', async () => {
+test('doctor inspects manifests, .env drift, flags hygiene warnings, detects secrets without echoing raw values, and probes live ports', async () => {
   await mkdir('.cache', { recursive: true });
   const ws = await mkdtemp(resolve('.cache/env-doc-'));
   await writeFile(join(ws, 'package.json'), JSON.stringify({ name: 'sample-app', version: '1.0.0', scripts: { test: 'node --test' } }), 'utf8');
   await writeFile(join(ws, '.gitignore'), 'dist/\n', 'utf8');
-  await writeFile(join(ws, '.env'), 'PORT=3000\n', 'utf8');
+  await writeFile(join(ws, '.env'), 'PORT=3000\nEXTRA_KEY=secret\n', 'utf8');
+  await writeFile(join(ws, '.env.example'), 'PORT=3000\nDATABASE_URL=\n', 'utf8');
   const fakeAws = 'AKIA' + '1234567890ABCDEF';
   await writeFile(join(ws, 'leak.txt'), `AWS_KEY=${fakeAws}\n-----BEGIN RSA PRIVATE KEY-----\n`, 'utf8');
+
+  const drift = await auditEnvDrift(ws);
+  assert.deepEqual(drift.missingInEnv, ['DATABASE_URL']);
+  assert.deepEqual(drift.undocumentedInExample, ['EXTRA_KEY']);
+  assert.equal(JSON.stringify(drift).includes('secret'), false, 'Env drift audit must never echo values');
 
   const manifestInfo = await inspectManifests(ws);
   assert.equal(manifestInfo.manifests.some((m) => m.file === 'package.json'), true);
